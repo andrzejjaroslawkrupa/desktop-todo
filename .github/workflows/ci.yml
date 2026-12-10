@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/ruff-action@v3
+        with:
+          args: check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - run: python -m unittest discover -s tests -v
+      - name: Compile all Python (incl. HA component)
+        run: python -m compileall -q .
+
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: JSON manifests
+        run: |
+          for f in plasmoid/metadata.json web/manifest.json ha/custom_components/desktop_todo/manifest.json; do
+            python -m json.tool "$f" > /dev/null && echo "ok $f"
+          done
+      - name: XML config
+        run: python -c "import xml.dom.minidom,sys; xml.dom.minidom.parse('plasmoid/contents/config/main.xml'); print('ok main.xml')"
+      - name: Widget's bundled todo.py matches todo.py
+        run: cmp todo.py plasmoid/contents/code/todo.py
+      - name: Shell scripts
+        run: shellcheck install.sh
+      - name: QML syntax
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qt6-declarative-dev-tools > /dev/null
+          QMLLINT=$(ls /usr/lib/qt6/bin/qmllint /usr/lib/*/qt6/bin/qmllint 2>/dev/null | head -1)
+          # Plasma/Kirigami modules aren't installed on the runner: check syntax, not imports
+          "$QMLLINT" --import warning --unqualified disable plasmoid/contents/ui/main.qml || {
+            echo "::error::qmllint found errors"; exit 1; }
+
+  package:
+    needs: [lint, test, validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build packages
+        run: |
+          mkdir -p dist
+          (cd plasmoid && zip -qr ../dist/desktop-todo.plasmoid .)
+          (cd ha/custom_components && zip -qr ../../dist/desktop_todo-ha.zip desktop_todo -x '*/__pycache__/*')
+          tar czf dist/desktop-todo-web.tar.gz todo.py todo-web.py todo-web.service install.sh web
+          ls -l dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: desktop-todo
+          path: dist/
+      - name: GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes

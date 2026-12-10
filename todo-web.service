@@ -1,0 +1,22 @@
+# Template: install.sh fills in @USER@ and @DIR@. Address, port and lists come from ~/.config/desktop-todo/web.json.
+[Unit]
+Description=Todo lists web page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+Group=@USER@
+ExecStart=/usr/bin/python3 @DIR@/todo-web.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=@HOME@
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

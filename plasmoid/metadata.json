@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "local.desktoptodo",
+        "Name": "Desktop Todo",
+        "Description": "Shows and edits ~/todo.md",
+        "Icon": "view-task",
+        "Category": "Utilities",
+        "Version": "1.0",
+        "License": "MIT",
+        "Authors": [{ "Name": "local" }]
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

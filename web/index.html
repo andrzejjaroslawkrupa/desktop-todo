@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listy</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#1d1f22">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f2ef; --card: #ffffff; --text: #1f2328; --muted: #6a6f76; --line: #e3e1dc;
+    --accent: #c8571b; --hover: #f6f4f0; --danger: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17191c; --card: #212428; --text: #e8e6e3; --muted: #9aa0a6; --line: #30343a;
+            --accent: #e0793f; --hover: #282c31; --danger: #f97066; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+         gap: 16px; padding: 16px; max-width: 1100px; margin: 0 auto; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+  h2 { margin: 0; font-size: 17px; font-weight: 600; flex: 1; }
+  .count { color: var(--muted); font-size: 13px; font-weight: 400; margin-left: 6px; }
+  button.icon { border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 6px;
+                padding: 4px 6px; font-size: 13px; }
+  button.icon:hover { background: var(--hover); color: var(--text); }
+  ul { list-style: none; margin: 0; padding: 0 6px; }
+  li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border-radius: 8px; }
+  li.task { cursor: pointer; }
+  li.task:hover { background: var(--hover); }
+  li.heading { font-weight: 600; font-size: 13px; color: var(--muted); text-transform: uppercase;
+               letter-spacing: .04em; padding-top: 14px; cursor: default; }
+  li.note { color: var(--muted); cursor: default; }
+  input[type=checkbox] { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent);
+                         flex: none; cursor: pointer; }
+  li .text { flex: 1; overflow-wrap: anywhere; }
+  .sub { display: block; font-size: 12px; color: var(--muted); }
+  li.done .text { text-decoration: line-through; color: var(--muted); }
+  .due { flex: none; font-size: 12px; padding: 1px 8px; border-radius: 999px; margin-top: 1px;
+         background: var(--line); color: var(--muted); white-space: nowrap; }
+  .due.green { background: #2e9d4f; color: #fff; font-weight: 600; }
+  .due.yellow { background: #d9a514; color: #1f1a00; font-weight: 600; }
+  .due.red { background: #d64545; color: #fff; font-weight: 600; }
+  li.done .due { background: var(--line); color: var(--muted); font-weight: 400; }
+  li .del { visibility: hidden; color: var(--muted); }
+  li .del:hover { color: var(--danger); }
+  li:hover .del { visibility: visible; }
+  @media (hover: none) { li .del { visibility: visible; } }
+  form { padding: 10px 14px 14px; }
+  form input { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px;
+               background: var(--bg); color: var(--text); font: inherit; }
+  form .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); font-size: 14px; }
+  form .when input { width: auto; padding: 6px 8px; }
+  form .when input[type=number] { width: 4.5em; }
+  form .when button { margin-left: auto; border: 0; border-radius: 8px; padding: 7px 14px; font: inherit;
+                      background: var(--accent); color: #fff; cursor: pointer; }
+  form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .empty { color: var(--muted); padding: 8px; }
+  #status { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: var(--danger);
+            color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; display: none; }
+</style>
+</head>
+<body>
+<main id="lists"></main>
+<div id="status"></div>
+<script>
+const main = document.getElementById("lists");
+const statusEl = document.getElementById("status");
+const cards = {};
+let lastJson = "";
+
+function showError(msg) {
+  statusEl.textContent = msg;
+  statusEl.style.display = msg ? "block" : "none";
+}
+
+async function post(list, action, body) {
+  try {
+    const r = await fetch(`/api/${list}/${action}`, {
+      method: "POST", headers: {"Content-Type": "application/json", "X-Todo": "1"},
+      body: JSON.stringify(body || {})
+    });
+    const d = await r.json();
+    if (d.lists) render(d.lists);
+    showError(r.status === 409 ? "" : (d.error && d.error !== null ? d.error : ""));
+  } catch (e) { showError("Brak połączenia z serwerem"); }
+}
+
+function card(list) {
+  if (cards[list.id]) return cards[list.id];
+  const el = document.createElement("section");
+  el.className = "card";
+  el.innerHTML = `<header><h2></h2><button class="icon clear" title="Usuń zrobione">Usuń zrobione</button></header>
+    <ul></ul><form><input class="name" placeholder="${list.dated ? "Nazwa" : "Dodaj i naciśnij Enter"}" autocomplete="off">
+    ${list.dated ? `<div class="when">Start <input type="date" class="start" required> +
+      <input type="number" class="weeks" min="0" max="104" value="6"> tyg. <button>Dodaj</button></div>` : ""}</form>`;
+  el.querySelector(".clear").onclick = () => post(list.id, "clear");
+  const inp = el.querySelector(".name"), start = el.querySelector(".start"), weeks = el.querySelector(".weeks");
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  if (start) { start.value = today(); inp.addEventListener("focus", () => { if (!inp.value) start.value = today(); }); }
+  el.querySelector("form").onsubmit = e => {
+    e.preventDefault();
+    const name = inp.value.trim();
+    if (!name) return;
+    let text = name;
+    if (start) {
+      if (!start.value) return;
+      const [y, m, d] = start.value.split("-");
+      const w = parseInt(weeks.value, 10) || 0;
+      text += ` @${d}.${m}.${y}` + (w > 0 ? `+${w}w` : "");
+      start.value = today(); weeks.value = 6;
+    }
+    post(list.id, "add", {text});
+    inp.value = "";
+  };
+  main.appendChild(el);
+  return cards[list.id] = el;
+}
+
+function render(lists) {
+  const json = JSON.stringify(lists);
+  if (json === lastJson) return;
+  lastJson = json;
+  for (const list of lists) {
+    const el = card(list);
+    const open = list.items.filter(i => i.kind === "task" && !i.done).length;
+    const h = el.querySelector("h2");
+    h.textContent = list.title;
+    const c = document.createElement("span"); c.className = "count"; c.textContent = open || "";
+    h.appendChild(c);
+    el.querySelector(".clear").style.display = list.items.some(i => i.done) ? "" : "none";
+    const ul = el.querySelector("ul");
+    ul.replaceChildren();
+    if (!list.items.length) {
+      const li = document.createElement("li"); li.className = "empty"; li.textContent = "Nic do zrobienia";
+      ul.appendChild(li);
+    }
+    for (const it of list.items) {
+      const li = document.createElement("li");
+      const span = document.createElement("span"); span.className = "text"; span.textContent = it.text;
+      if (it.kind === "task") {
+        li.className = "task" + (it.done ? " done" : "");
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = it.done;
+        const del = document.createElement("button"); del.className = "icon del"; del.title = "Usuń";
+        del.textContent = "✕";
+        const raw = it.raw ?? it.text;
+        const toggle = () => post(list.id, "toggle", {line: it.line, text: raw});
+        li.onclick = e => { if (e.target !== del) { e.preventDefault(); toggle(); } };
+        del.onclick = e => { e.stopPropagation(); post(list.id, "delete", {line: it.line, text: raw}); };
+        li.append(cb, span);
+        if (it.startText) {
+          const sub = document.createElement("span"); sub.className = "sub";
+          sub.textContent = `start ${it.startText} · +${it.span}`;
+          span.append(sub);
+        }
+        if (it.dueText) {
+          const due = document.createElement("span");
+          due.className = "due " + (it.status || "");
+          due.textContent = it.dueText;
+          due.title = it.from ? `${it.from} = ${it.dueText}` : it.dueText;
+          li.append(due);
+        }
+        li.append(del);
+      } else {
+        li.className = it.kind === "heading" ? "heading" : "note";
+        li.append(span);
+      }
+      ul.appendChild(li);
+    }
+  }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/lists", {cache: "no-store"});
+    render(await r.json());
+    if (statusEl.textContent === "Brak połączenia z serwerem") showError("");
+  } catch (e) { showError("Brak połączenia z serwerem"); }
+}
+refresh();
+setInterval(refresh, 3000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>
