@@ -2,4 +2,6 @@
     <string name="app_name">Listy</string>
     <string name="widget_name">Lista</string>
     <string name="widget_description">Jedna lista do odhaczania – wybierasz którą</string>
+    <string name="cover_widget_name">Lista (ekran zewnętrzny)</string>
+    <string name="cover_widget_description">Lista na ekranie zewnętrznym – stuknij tytuł, by zmienić listę</string>
 </resources>

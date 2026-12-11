@@ -43,5 +43,21 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/list_widget_info" />
         </receiver>
+
+        <!-- Galaxy Z Flip cover screen (Settings > Cover screen > Widgets) -->
+        <receiver
+            android:name=".widget.CoverWidgetReceiver"
+            android:exported="true"
+            android:label="@string/cover_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/cover_widget_info" />
+            <meta-data
+                android:name="com.samsung.android.appwidget.provider"
+                android:resource="@xml/samsung_cover_widget" />
+        </receiver>
     </application>
 </manifest>

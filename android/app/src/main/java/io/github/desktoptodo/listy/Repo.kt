@@ -10,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import io.github.desktoptodo.listy.widget.CoverWidget
 import io.github.desktoptodo.listy.widget.ListWidget
 import io.github.desktoptodo.listy.widget.ListWidget.Companion.REV
 import kotlinx.coroutines.Dispatchers
@@ -119,9 +120,11 @@ object Repo {
 
     suspend fun updateWidgets(c: Context) {
         val m = GlanceAppWidgetManager(c)
-        for (id in m.getGlanceIds(ListWidget::class.java)) {
-            updateAppWidgetState(c, id) { it[REV] = (it[REV] ?: 0) + 1 }
-            ListWidget().update(c, id)
+        for (widget in listOf(ListWidget(), CoverWidget())) {
+            for (id in m.getGlanceIds(widget.javaClass)) {
+                updateAppWidgetState(c, id) { it[REV] = (it[REV] ?: 0) + 1 }
+                widget.update(c, id)
+            }
         }
     }
 

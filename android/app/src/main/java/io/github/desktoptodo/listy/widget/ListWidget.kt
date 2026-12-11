@@ -27,6 +27,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -52,8 +53,9 @@ import io.github.desktoptodo.listy.Repo
 import io.github.desktoptodo.listy.TodoList
 import org.json.JSONObject
 
-/** One home-screen widget = one list, picked in [ConfigActivity] (like the Plasma widget's "list" setting). */
-class ListWidget : GlanceAppWidget() {
+/** One home-screen widget = one list, picked in [ConfigActivity] (like the Plasma widget's "list" setting).
+ *  [cover] = the Galaxy Z Flip cover screen variant: no config screen there, tap the title to switch list. */
+open class ListWidget(private val cover: Boolean = false) : GlanceAppWidget() {
     companion object {
         val LIST = stringPreferencesKey("list")
         val REV = intPreferencesKey("rev")  // bumped by Repo.updateWidgets so every widget recomposes
@@ -90,7 +92,9 @@ class ListWidget : GlanceAppWidget() {
             Row(GlanceModifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     list?.title ?: "Listy",
-                    GlanceModifier.defaultWeight().clickable(actionStartActivity(open)),
+                    GlanceModifier.defaultWeight().clickable(
+                        if (cover) actionRunCallback<NextListAction>() else actionStartActivity(open),
+                    ),
                     style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )
@@ -104,7 +108,9 @@ class ListWidget : GlanceAppWidget() {
                     Icon(R.drawable.ic_clear_done, fg, actionRunCallback<ClearAction>(actionParametersOf(P_LIST to list.id)))
                 }
                 Icon(R.drawable.ic_refresh, fg, actionRunCallback<RefreshAction>())
-                Icon(R.drawable.ic_add, fg, actionStartActivity(Intent(open).putExtra(MainActivity.EXTRA_ADD, true)))
+                if (!cover) {  // on the cover screen the app can't be used anyway
+                    Icon(R.drawable.ic_add, fg, actionStartActivity(Intent(open).putExtra(MainActivity.EXTRA_ADD, true)))
+                }
             }
             when {
                 list == null -> Text(
@@ -202,6 +208,30 @@ class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         Repo.refresh(context)
         Repo.updateWidgets(context)  // even if nothing changed, e.g. to show a newly picked list
+    }
+}
+
+/** Cover screen: tapping the title shows the next list. */
+class NextListAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val ids = Repo.cached(context).lists.map { it.id }
+        if (ids.isEmpty()) return
+        updateAppWidgetState(context, glanceId) {
+            val i = ids.indexOf(it[ListWidget.LIST] ?: ids.first())
+            it[ListWidget.LIST] = ids[(i + 1) % ids.size]
+        }
+        CoverWidget().update(context, glanceId)
+    }
+}
+
+class CoverWidget : ListWidget(cover = true)
+
+class CoverWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = CoverWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        Repo.schedule(context)
     }
 }
 
