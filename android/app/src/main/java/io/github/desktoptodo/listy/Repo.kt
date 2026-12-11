@@ -1,0 +1,196 @@
+package io.github.desktoptodo.listy
+
+import android.content.Context
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import io.github.desktoptodo.listy.widget.ListWidget
+import io.github.desktoptodo.listy.widget.ListWidget.Companion.REV
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+
+data class Item(
+    val line: Int,
+    val kind: String,          // task / heading / text
+    val done: Boolean,
+    val text: String,          // without the date
+    val raw: String,           // exactly as in the file (needed by toggle/delete/edit)
+    val dueText: String?,      // next-step date, dd.MM.yyyy
+    val status: String?,       // future / green / yellow / red
+    val startText: String?,
+    val span: String?,         // "6 tyg."
+)
+
+data class TodoList(val id: String, val title: String, val dated: Boolean, val items: List<Item>) {
+    val open get() = items.count { it.kind == "task" && !it.done }
+    val anyDone get() = items.any { it.done }
+}
+
+data class Snapshot(val lists: List<TodoList>, val online: Boolean, val error: String? = null)
+
+class HttpError(val code: Int, msg: String) : IOException(msg)
+
+/** Talks to todo-web (`/api/lists`, `/api/<list>/<action>`), caches the last answer for offline use and widgets. */
+object Repo {
+    private const val PREFS = "listy"
+    private val mutex = Mutex()
+    private val _state = MutableStateFlow(Snapshot(emptyList(), online = true))
+    val state: StateFlow<Snapshot> = _state
+    private var loaded = false
+
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun url(c: Context): String = prefs(c).getString("url", "") ?: ""
+    fun setUrl(c: Context, url: String) {
+        prefs(c).edit().putString("url", url.trim().trimEnd('/')).remove("cache").apply()
+        _state.value = Snapshot(emptyList(), online = true)
+    }
+
+    /** Last known lists (from memory or the on-disk cache). */
+    fun cached(c: Context): Snapshot {
+        if (!loaded) {
+            val p = prefs(c)
+            _state.value = Snapshot(parse(p.getString("cache", "[]") ?: "[]"), p.getBoolean("online", true))
+            loaded = true
+        }
+        return _state.value
+    }
+
+    suspend fun refresh(c: Context): Snapshot {
+        cached(c)
+        return try {
+            store(c, request(url(c) + "/api/lists"), online = true)
+        } catch (e: IOException) {
+            store(c, null, online = false, error = message(e))
+        }
+    }
+
+    /** Sends an action; the server answers with all lists (also on 409 = the file changed meanwhile). */
+    suspend fun act(c: Context, list: String, action: String, data: JSONObject = JSONObject()): Snapshot {
+        cached(c)
+        return try {
+            val body = request(url(c) + "/api/$list/$action", data.toString())
+            store(c, JSONObject(body).getJSONArray("lists").toString(), online = true)
+        } catch (e: HttpError) {
+            // 409: list changed under us, 400: bad input; either way show the fresh lists
+            val s = refresh(c)
+            if (e.code == 409) s else s.copy(error = message(e)).also { _state.value = it }
+        } catch (e: IOException) {
+            store(c, null, online = false, error = message(e))
+        }
+    }
+
+    fun message(e: IOException) = when {
+        e is HttpError && e.code == 403 ->
+            "Serwer odrzucił adres (403): dodaj tę nazwę do allowed_hosts w web.json"
+        e is HttpError -> "Błąd serwera (${e.code})"
+        else -> "Brak połączenia z serwerem"
+    }
+
+    private suspend fun store(c: Context, json: String?, online: Boolean, error: String? = null): Snapshot {
+        val (snap, changed) = mutex.withLock {
+            val p = prefs(c)
+            val old = p.getString("cache", "[]")
+            val wasOnline = p.getBoolean("online", true)
+            val lists = if (json != null) parse(json) else _state.value.lists
+            val changed = (json != null && json != old) || wasOnline != online
+            if (changed) p.edit().apply { if (json != null) putString("cache", json) }.putBoolean("online", online).apply()
+            Snapshot(lists, online, error).also { _state.value = it } to changed
+        }
+        if (changed) updateWidgets(c)
+        return snap
+    }
+
+    suspend fun updateWidgets(c: Context) {
+        val m = GlanceAppWidgetManager(c)
+        for (id in m.getGlanceIds(ListWidget::class.java)) {
+            updateAppWidgetState(c, id) { it[REV] = (it[REV] ?: 0) + 1 }
+            ListWidget().update(c, id)
+        }
+    }
+
+    /** GET (body == null) or POST with the headers todo-web requires. */
+    suspend fun request(url: String, body: String? = null): String = withContext(Dispatchers.IO) {
+        if (!url.startsWith("http")) throw IOException("no url")
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 5000
+            conn.readTimeout = 8000
+            conn.useCaches = false
+            if (body != null) {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("X-Todo", "1")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) throw HttpError(code, "HTTP $code")
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun parse(json: String): List<TodoList> = try {
+        val arr = JSONArray(json)
+        List(arr.length()) { i ->
+            val l = arr.getJSONObject(i)
+            val items = l.getJSONArray("items")
+            TodoList(
+                id = l.getString("id"),
+                title = l.optString("title", l.getString("id")),
+                dated = l.optBoolean("dated"),
+                items = List(items.length()) { j ->
+                    val it = items.getJSONObject(j)
+                    Item(
+                        line = it.getInt("line"),
+                        kind = it.getString("kind"),
+                        done = it.optBoolean("done"),
+                        text = it.optString("text"),
+                        raw = it.optString("raw", it.optString("text")),
+                        dueText = it.optString("dueText").ifEmpty { null },
+                        status = it.optString("status").ifEmpty { null },
+                        startText = it.optString("startText").ifEmpty { null },
+                        span = it.optString("span").ifEmpty { null },
+                    )
+                },
+            )
+        }
+    } catch (e: org.json.JSONException) {
+        emptyList()
+    }
+
+    /** Background refresh for the widgets (Android allows every 15 min at most). */
+    fun schedule(c: Context) {
+        val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(c).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    fun unschedule(c: Context) = WorkManager.getInstance(c).cancelUniqueWork("sync")
+}
+
+class SyncWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
+    override suspend fun doWork(): Result {
+        Repo.refresh(applicationContext)
+        return Result.success()
+    }
+}

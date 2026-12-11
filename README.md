@@ -9,6 +9,7 @@ Markdown todo lists (`~/todo.md`, `~/housekeeping.md`, `~/nalewki.md`) shown and
 | Web page | `todo-web.py`, `web/` | PWA on the Tailscale IP only (bind it to e.g. a Tailscale IP), systemd unit `todo-web.service` |
 | Home Assistant | `ha/custom_components/desktop_todo` | to-do entities synced through the web API |
 | Windows app | `windows/` | "Listy": Tauri app, one desktop window per list, through the web API |
+| Android app | `android/` | "Listy": Kotlin app + home-screen widgets (one list per widget), through the web API |
 
 ## File format
 
@@ -70,6 +71,23 @@ todo:
 
 CI builds `Listy_<version>_x64-setup.exe` (per-user installer) and `Listy-portable.exe` (needs WebView2, built into
 Windows 10/11). Local build on Windows: `cd windows && npm ci && npm run tauri build`.
+
+## Android app
+
+`android/` is a native Kotlin app (Jetpack Compose + Glance widgets), minimum Android 8:
+
+- the app shows every list as a tab: tap to tick, long-press to rename or delete, add at the bottom (dated lists get
+  a start date + weeks form), "Usuń zrobione" clears done items; it polls every 3 s while open
+- home-screen widget "Lista": adding one asks which list it shows (change it later with the widget's
+  reconfigure/pencil button); tick items, clear done, refresh, "+" opens the app at that list
+- widgets refresh after every action, while the app is open, on the refresh button, and every 15 min in the background
+  (Android's minimum); offline they show the last lists with an "offline" label
+- first start asks for the todo-web URL (the phone must reach it, e.g. over Tailscale; the name must be in `allowed_hosts`)
+
+CI builds `Listy-android.apk`; it is signed with the release key from the repository secrets `LISTY_KEYSTORE_B64`
+(base64 PKCS#12, alias `listy`) and `LISTY_KEYSTORE_PASSWORD`, so updates install over the previous version.
+Local build: `cd android && ./gradlew assembleRelease` (JDK 17 + Android SDK; set the same variables, with
+`LISTY_KEYSTORE` as a file path, to sign).
 
 ## Web API
 

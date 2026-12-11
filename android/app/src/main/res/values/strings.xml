@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Listy</string>
+    <string name="widget_name">Lista</string>
+    <string name="widget_description">Jedna lista do odhaczania – wybierasz którą</string>
+</resources>
