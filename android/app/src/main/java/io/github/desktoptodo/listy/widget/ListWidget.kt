@@ -72,7 +72,8 @@ open class ListWidget(private val cover: Boolean = false) : GlanceAppWidget() {
             prefs[REV]  // read so a bump recomposes
             val snap = Repo.cached(context)
             val listId = prefs[LIST]
-            val list = snap.lists.firstOrNull { it.id == listId } ?: if (listId == null) snap.lists.firstOrNull() else null
+            val first = if (cover) Repo.coverOrder(context, snap.lists).firstOrNull() else snap.lists.firstOrNull()
+            val list = snap.lists.firstOrNull { it.id == listId } ?: if (listId == null || cover) first else null
             GlanceTheme {
                 Content(context, list, listId, snap.online)
             }
@@ -214,7 +215,7 @@ class RefreshAction : ActionCallback {
 /** Cover screen: tapping the title shows the next list. */
 class NextListAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val ids = Repo.cached(context).lists.map { it.id }
+        val ids = Repo.coverOrder(context).map { it.id }
         if (ids.isEmpty()) return
         updateAppWidgetState(context, glanceId) {
             val i = ids.indexOf(it[ListWidget.LIST] ?: ids.first())

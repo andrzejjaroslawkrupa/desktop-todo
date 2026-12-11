@@ -30,6 +30,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -387,6 +389,36 @@ fun SetupScreen(onDone: () -> Unit) {
                 }
             }) { Text(if (busy) "Sprawdzam…" else "Zapisz") }
             if (Repo.url(ctx).isNotEmpty()) OutlinedButton(onClick = onDone) { Text("Anuluj") }
+        }
+        CoverOrder()
+    }
+}
+
+/** Order of lists on the Flip cover-screen widget (only on phones with a cover screen). */
+@Composable
+fun CoverOrder() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { show = Repo.hasCoverScreen(ctx) }
+    val snap by Repo.state.collectAsStateWithLifecycle()
+    var order by remember(snap.lists) { mutableStateOf(Repo.coverOrder(ctx, snap.lists)) }
+    if (!show || Repo.url(ctx).isEmpty() || order.size < 2) return
+    fun move(i: Int, d: Int) {
+        order = order.toMutableList().apply { add(i + d, removeAt(i)) }
+        scope.launch { Repo.setCoverOrder(ctx, order.map { it.id }) }
+    }
+    Spacer(Modifier.padding(top = 12.dp))
+    Text("Kolejność na ekranie zewnętrznym", style = MaterialTheme.typography.titleMedium)
+    Text("Pierwsza lista jest pokazywana na starcie, stuknięcie tytułu widżetu przechodzi do następnej.",
+        color = MaterialTheme.colorScheme.outline)
+    order.forEachIndexed { i, l ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${i + 1}. ${l.title}", Modifier.weight(1f))
+            IconButton(onClick = { move(i, -1) }, enabled = i > 0) { Icon(Icons.Filled.KeyboardArrowUp, "W górę") }
+            IconButton(onClick = { move(i, 1) }, enabled = i < order.lastIndex) {
+                Icon(Icons.Filled.KeyboardArrowDown, "W dół")
+            }
         }
     }
 }

@@ -83,7 +83,8 @@ Windows 10/11). Local build on Windows: `cd windows && npm ci && npm run tauri b
 - widgets refresh after every action, while the app is open, on the refresh button, and every 15 min in the background
   (Android's minimum); offline they show the last lists with an "offline" label
 - Galaxy Z Flip cover screen: widget "Lista (ekran zewnętrzny)" (Settings → Cover screen → Widgets); it starts on the
-  first list, tap its title to switch to the next list
+  first list, tap its title to switch to the next list; on a Flip the app's settings (gear) also have
+  "Kolejność na ekranie zewnętrznym" to set which list comes first and the cycling order
 - first start asks for the todo-web URL (the phone must reach it, e.g. over Tailscale; the name must be in `allowed_hosts`)
 
 CI builds `Listy-android.apk`; it is signed with the release key from the repository secrets `LISTY_KEYSTORE_B64`

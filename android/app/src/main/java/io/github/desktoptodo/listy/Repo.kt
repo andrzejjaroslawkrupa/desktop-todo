@@ -188,6 +188,26 @@ object Repo {
         WorkManager.getInstance(c).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
+    /** Flip cover-screen widget: the order its title tap cycles through (first = shown first). */
+    fun coverOrder(c: Context, lists: List<TodoList> = cached(c).lists): List<TodoList> {
+        val saved = (prefs(c).getString("coverOrder", "") ?: "").split(",").filter { it.isNotEmpty() }
+        return lists.sortedBy { l -> saved.indexOf(l.id).let { if (it < 0) Int.MAX_VALUE else it } }  // new lists last
+    }
+
+    suspend fun setCoverOrder(c: Context, ids: List<String>) {
+        prefs(c).edit().putString("coverOrder", ids.joinToString(",")).apply()
+        val m = GlanceAppWidgetManager(c)
+        for (id in m.getGlanceIds(CoverWidget::class.java)) {  // start again from the (new) first list
+            updateAppWidgetState(c, id) { it.remove(ListWidget.LIST) }
+        }
+        updateWidgets(c)
+    }
+
+    /** Galaxy Z Flip (SM-F7xx) or a cover widget already placed: only then is the order setting shown. */
+    suspend fun hasCoverScreen(c: Context): Boolean =
+        android.os.Build.MANUFACTURER.equals("samsung", true) && android.os.Build.MODEL.uppercase().startsWith("SM-F7") ||
+            GlanceAppWidgetManager(c).getGlanceIds(CoverWidget::class.java).isNotEmpty()
+
     fun unschedule(c: Context) = WorkManager.getInstance(c).cancelUniqueWork("sync")
 }
 
