@@ -11,12 +11,22 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
     readonly property string home: String(StandardPaths.writableLocation(StandardPaths.HomeLocation)).replace(/^file:\/\//, "")
+    // server mode: with a todo-web URL set, the list comes over HTTP (e.g. Tailscale) instead of a local file
+    readonly property string url: String(Plasmoid.configuration.url || "").trim().replace(/\/+$/, "")
+    readonly property bool remote: url.length > 0
+    readonly property string listId: Plasmoid.configuration.list || ""
+    property bool online: true
+    property bool busy: false
+    property bool serverDated: false
+    property string error: ""
+    onUrlChanged: reset()
+    onListIdChanged: reset()
     readonly property string file: Plasmoid.configuration.file || (home + "/todo.md")
     // the widget ships its own copy of todo.py (contents/code), so it needs nothing else installed
     readonly property string script: decodeURIComponent(String(Qt.resolvedUrl("../code/todo.py")).replace(/^file:\/\//, ""))
     readonly property string tool: "TODO_FILE=" + q(file) + " python3 " + q(script)
-    onFileChanged: { lastJson = ""; items = []; refresh() }
-    readonly property bool dated: Plasmoid.configuration.dated
+    onFileChanged: reset()
+    readonly property bool dated: remote ? serverDated : Plasmoid.configuration.dated
     property var items: []
     readonly property string title: (items.length && items[0].kind === "title") ? items[0].text : "Todo"
     property string lastJson: ""
@@ -31,7 +41,55 @@ PlasmoidItem {
         seq++
         exec.connectSource(tool + " " + args + " #" + seq)
     }
-    function refresh() { exec.connectSource(tool + " json") }
+    function reset() { lastJson = ""; items = []; error = ""; online = true; refresh() }
+    function refresh() {
+        if (!remote) return exec.connectSource(tool + " json")
+        if (busy) return  // previous request still waiting (server unreachable)
+        busy = true
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            busy = false
+            try {
+                if (xhr.status !== 200) throw xhr.status
+                applyRemote(JSON.parse(xhr.responseText))
+                online = true
+            } catch (e) { online = false }
+        }
+        xhr.open("GET", url + "/api/lists")
+        xhr.send()
+    }
+    function applyRemote(lists) {
+        const l = listId ? lists.find(x => x.id === listId) : lists[0]
+        if (!l) { error = "No list \"" + listId + "\" on the server"; return }
+        if (error.startsWith("No list")) error = ""
+        serverDated = !!l.dated
+        const json = JSON.stringify(l)
+        if (json === lastJson) return
+        lastJson = json
+        items = [{ kind: "title", text: l.title }].concat(l.items)
+    }
+    function post(action, body) {
+        if (!online) return
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            try {
+                const d = JSON.parse(xhr.responseText)
+                if (d.lists) applyRemote(d.lists)
+                error = (xhr.status === 409 || !d.error) ? "" : String(d.error)  // 409: changed meanwhile, fresh data shown
+            } catch (e) { online = false }
+        }
+        xhr.open("POST", url + "/api/" + encodeURIComponent(listId || (lastJson ? JSON.parse(lastJson).id : "")) + "/" + action)
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.setRequestHeader("X-Todo", "1")
+        xhr.send(JSON.stringify(body))
+    }
+    function raw(it) { return it.raw !== undefined ? it.raw : it.text }
+    function toggle(it) { remote ? post("toggle", { line: it.line, text: raw(it) }) : run("toggle-line " + it.line) }
+    function remove(it) { remote ? post("delete", { line: it.line, text: raw(it) }) : run("rm-line " + it.line) }
+    function clearDone() { remote ? post("clear", {}) : run("clear") }
+    function add(text) { remote ? post("add", { text: text }) : run("add " + q(text)) }
 
     P5S.DataSource {
         id: exec
@@ -51,7 +109,7 @@ PlasmoidItem {
         }
     }
 
-    Timer { interval: 2000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
+    Timer { interval: root.remote ? 3000 : 2000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
 
     fullRepresentation: ColumnLayout {
         id: rep
@@ -68,20 +126,37 @@ PlasmoidItem {
                 text: root.title
                 Layout.fillWidth: true
             }
+            PC3.Label {
+                visible: root.remote && !root.online
+                text: "offline"
+                color: Kirigami.Theme.negativeTextColor
+                PC3.ToolTip.text: "Server unreachable, showing the last known list (read-only)"
+                PC3.ToolTip.visible: offHover.hovered
+                HoverHandler { id: offHover }
+            }
             PC3.ToolButton {
                 icon.name: "edit-clear-history"
                 display: PC3.AbstractButton.IconOnly
                 text: "Remove done items"
                 PC3.ToolTip.text: text; PC3.ToolTip.visible: hovered
-                onClicked: root.run("clear")
+                enabled: !root.remote || root.online
+                onClicked: root.clearDone()
             }
             PC3.ToolButton {
-                icon.name: "document-edit"
+                icon.name: root.remote ? "internet-web-browser" : "document-edit"
                 display: PC3.AbstractButton.IconOnly
-                text: "Open todo.md in editor"
+                text: root.remote ? "Open the web page" : "Open todo.md in editor"
                 PC3.ToolTip.text: text; PC3.ToolTip.visible: hovered
-                onClicked: Qt.openUrlExternally("file://" + root.file)
+                onClicked: Qt.openUrlExternally(root.remote ? root.url : "file://" + root.file)
             }
+        }
+
+        PC3.Label {
+            visible: root.error.length > 0
+            text: root.error
+            color: Kirigami.Theme.negativeTextColor
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
         }
 
         PC3.ScrollView {
@@ -108,7 +183,7 @@ PlasmoidItem {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         checked: !!row.modelData.done
-                        onClicked: root.run("toggle-line " + row.modelData.line)
+                        onClicked: root.toggle(row.modelData)
                     }
                     PC3.Label {
                         id: label
@@ -128,7 +203,7 @@ PlasmoidItem {
                         opacity: row.modelData.done ? 0.5 : (row.modelData.kind === "text" ? 0.8 : 1)
                         TapHandler {
                             enabled: row.modelData.kind === "task"
-                            onTapped: root.run("toggle-line " + row.modelData.line)
+                            onTapped: root.toggle(row.modelData)
                         }
                     }
                     Rectangle {
@@ -165,7 +240,7 @@ PlasmoidItem {
                         icon.name: "edit-delete-remove"
                         display: PC3.AbstractButton.IconOnly
                         text: "Delete"
-                        onClicked: root.run("rm-line " + row.modelData.line)
+                        onClicked: root.remove(row.modelData)
                     }
                 }
                 PlasmaExtras.PlaceholderMessage {
@@ -180,6 +255,7 @@ PlasmoidItem {
         PC3.TextField {
             id: input
             Layout.fillWidth: true
+            enabled: !root.remote || root.online
             placeholderText: root.dated ? "Nazwa (Enter = dodaj)" : "Add item and press Enter"
             onAccepted: rep.submit()
             onActiveFocusChanged: if (activeFocus && !text.length) startField.text = rep.today()
@@ -228,11 +304,11 @@ PlasmoidItem {
             if (root.dated) {
                 const start = parseDate(startField.text)
                 if (!start) return
-                root.run("add " + root.q(name + " @" + start + (weeksBox.value > 0 ? "+" + weeksBox.value + "w" : "")))
+                root.add(name + " @" + start + (weeksBox.value > 0 ? "+" + weeksBox.value + "w" : ""))
                 startField.text = today()
                 weeksBox.value = Plasmoid.configuration.defaultWeeks
             } else {
-                root.run("add " + root.q(name))
+                root.add(name)
             }
             input.text = ""
         }

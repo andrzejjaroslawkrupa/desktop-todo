@@ -2,10 +2,10 @@
     "KPlugin": {
         "Id": "local.desktoptodo",
         "Name": "Desktop Todo",
-        "Description": "Shows and edits ~/todo.md",
+        "Description": "Shows and edits a todo list: a local Markdown file or a todo-web server",
         "Icon": "view-task",
         "Category": "Utilities",
-        "Version": "1.0",
+        "Version": "1.2",
         "License": "MIT",
         "Authors": [{ "Name": "local" }]
     },

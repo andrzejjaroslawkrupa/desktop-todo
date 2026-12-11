@@ -5,7 +5,7 @@ Markdown todo lists (`~/todo.md`, `~/housekeeping.md`, `~/nalewki.md`) shown and
 | Part | Path | What it is |
 |---|---|---|
 | CLI | `todo.py` | `todo add/done N/rm N/clear/json`, `-l NAME` picks `~/NAME.md` |
-| Plasma widget | `plasmoid/` | Plasma 6 applet `local.desktoptodo`, polls the file every 2 s |
+| Plasma widget | `plasmoid/` | Plasma 6 applet `local.desktoptodo`, polls the file every 2 s, or a todo-web server |
 | Web page | `todo-web.py`, `web/` | PWA on the Tailscale IP only (bind it to e.g. a Tailscale IP), systemd unit `todo-web.service` |
 | Home Assistant | `ha/custom_components/desktop_todo` | to-do entities synced through the web API |
 | Windows app | `windows/` | "Listy": Tauri app, one desktop window per list, through the web API |
@@ -31,7 +31,9 @@ kpackagetool6 -t Plasma/Applet -i plasmoid             # widget (-u to upgrade);
 sudo ./install.sh                                      # web page service
 ```
 
-The widget shows `~/todo.md` by default; pick another file per widget in its settings (`file` key).
+The widget shows `~/todo.md` by default. Right-click → Configure: pick another file, or set a **todo-web server**
+(e.g. `http://myserver:8770`) and a list, and the widget reads and edits that list over the network instead
+(e.g. on a laptop over Tailscale; shows "offline" and the last list read-only when the server can't be reached).
 
 Web page settings live in `~/.config/desktop-todo/web.json` (all optional):
 
