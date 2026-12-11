@@ -57,19 +57,56 @@ jobs:
           "$QMLLINT" --import warning --unqualified disable plasmoid/contents/ui/main.qml || {
             echo "::error::qmllint found errors"; exit 1; }
 
+  windows:
+    name: windows app
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows/src-tauri -> target
+      - run: npm ci
+      - run: npm run tauri build
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p ../dist
+          cp src-tauri/target/release/listy.exe ../dist/Listy-portable.exe
+          cp src-tauri/target/release/bundle/nsis/*.exe ../dist/
+          cp src-tauri/Cargo.lock ../dist/Cargo.lock
+          ls -l ../dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: listy-windows
+          path: dist/
+
   package:
-    needs: [lint, test, validate]
+    needs: [lint, test, validate, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: listy-windows
+          path: windows-dist
       - name: Build packages
         run: |
           mkdir -p dist
           (cd plasmoid && zip -qr ../dist/desktop-todo.plasmoid .)
           (cd ha/custom_components && zip -qr ../../dist/desktop_todo-ha.zip desktop_todo -x '*/__pycache__/*')
           tar czf dist/desktop-todo-web.tar.gz todo.py todo-web.py todo-web.service install.sh web
+          cp windows-dist/*.exe dist/
           ls -l dist
       - uses: actions/upload-artifact@v5
         with:
