@@ -8,6 +8,7 @@ Markdown todo lists (`~/todo.md`, `~/housekeeping.md`, `~/nalewki.md`) shown and
 | Plasma widget | `plasmoid/` | Plasma 6 applet `local.desktoptodo`, polls the file every 2 s |
 | Web page | `todo-web.py`, `web/` | PWA on the Tailscale IP only (bind it to e.g. a Tailscale IP), systemd unit `todo-web.service` |
 | Home Assistant | `ha/custom_components/desktop_todo` | to-do entities synced through the web API |
+| Windows app | `windows/` | "Listy": Tauri app, one desktop window per list, through the web API |
 
 ## File format
 
@@ -53,6 +54,20 @@ todo:
   - platform: desktop_todo
     url: http://<server>:8770
 ```
+
+## Windows app
+
+`windows/` is a small Tauri 2 app (Rust + WebView2) that behaves like the Plasma widget on a Windows PC:
+
+- one frameless window per list, kept behind other windows (Win+D hides it; click the tray icon to bring it back)
+- drag by the header, resize at the edges; tray menu: show/hide each list, lock position, start with Windows,
+  server address, quit; the "–" button hides a list
+- polls the web API every 3 s; when the server can't be reached it shows the last known lists read-only
+- settings in `%APPDATA%\io.github.desktoptodo.listy\config.json` (server URL, positions); the first start asks for
+  the server URL. The PC must reach todo-web (e.g. over Tailscale), and the name in the URL must be in `allowed_hosts`.
+
+CI builds `Listy_<version>_x64-setup.exe` (per-user installer) and `Listy-portable.exe` (needs WebView2, built into
+Windows 10/11). Local build on Windows: `cd windows && npm ci && npm run tauri build`.
 
 ## Web API
 
