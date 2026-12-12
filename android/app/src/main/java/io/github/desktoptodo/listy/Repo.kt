@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.desktoptodo.listy.widget.CoverWidget
 import io.github.desktoptodo.listy.widget.ListWidget
+import io.github.desktoptodo.listy.widget.Render
 import io.github.desktoptodo.listy.widget.ListWidget.Companion.REV
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,7 +124,7 @@ object Repo {
         for (widget in listOf(ListWidget(), CoverWidget())) {
             for (id in m.getGlanceIds(widget.javaClass)) {
                 updateAppWidgetState(c, id) { it[REV] = (it[REV] ?: 0) + 1 }
-                widget.update(c, id)
+                Render.one(c, widget, id)
             }
         }
     }
@@ -214,6 +215,8 @@ object Repo {
 class SyncWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Repo.refresh(applicationContext)
+        // redraw even when nothing changed: heals a widget the launcher lost (shown as a spinner)
+        Repo.updateWidgets(applicationContext)
         return Result.success()
     }
 }

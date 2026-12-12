@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
         // poll every 3 s while the app is on screen, like the web page; widgets follow along
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                Repo.updateWidgets(this@MainActivity)  // opening the app always redraws the widgets
                 while (true) {
                     if (Repo.url(this@MainActivity).isNotEmpty()) Repo.refresh(this@MainActivity)
                     delay(3000)

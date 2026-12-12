@@ -1,7 +1,10 @@
 package io.github.desktoptodo.listy.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -221,23 +224,21 @@ class NextListAction : ActionCallback {
             val i = ids.indexOf(it[ListWidget.LIST] ?: ids.first())
             it[ListWidget.LIST] = ids[(i + 1) % ids.size]
         }
-        CoverWidget().update(context, glanceId)
+        Render.one(context, CoverWidget(), glanceId)
     }
 }
 
 class CoverWidget : ListWidget(cover = true)
 
-class CoverWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = CoverWidget()
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        Repo.schedule(context)
+/** Both receivers draw directly (see [Render]) instead of Glance's WorkManager job. */
+abstract class DirectReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        Render.fromReceiver(this, context, appWidgetIds)
     }
-}
 
-class ListWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = ListWidget()
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        Render.fromReceiver(this, context, intArrayOf(appWidgetId))
+    }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
@@ -246,6 +247,18 @@ class ListWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        Repo.unschedule(context)
+        // the 15-min sync serves both kinds: stop it only when no widget of either kind is left
+        val am = AppWidgetManager.getInstance(context)
+        val left = listOf(ListWidgetReceiver::class.java, CoverWidgetReceiver::class.java)
+            .sumOf { am.getAppWidgetIds(ComponentName(context, it)).size }
+        if (left == 0) Repo.unschedule(context)
     }
+}
+
+class CoverWidgetReceiver : DirectReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = CoverWidget()
+}
+
+class ListWidgetReceiver : DirectReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = ListWidget()
 }

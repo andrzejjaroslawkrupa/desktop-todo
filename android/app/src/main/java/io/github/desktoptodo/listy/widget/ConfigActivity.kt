@@ -54,7 +54,7 @@ class ConfigActivity : ComponentActivity() {
                             scope.launch {
                                 val glanceId = GlanceAppWidgetManager(this@ConfigActivity).getGlanceIdBy(widgetId)
                                 updateAppWidgetState(this@ConfigActivity, glanceId) { it[ListWidget.LIST] = listId }
-                                ListWidget().update(this@ConfigActivity, glanceId)
+                                Render.one(this@ConfigActivity, ListWidget(), glanceId)
                                 Repo.schedule(this@ConfigActivity)
                                 setResult(RESULT_OK, result)
                                 finish()
