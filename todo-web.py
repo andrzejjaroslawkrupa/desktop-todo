@@ -9,8 +9,8 @@ Reads and writes the same files as the Plasma widget and the `todo` CLI.
 Config file (all keys optional):
   {"host": "100.x.y.z", "port": 8770,
    "allowed_hosts": ["myserver"],              # names the page is opened by (Host header check)
-   "lists": {"todo": "~/todo.md", "nalewki": "~/nalewki.md"},   # id -> file, in column order
-   "dated": ["nalewki"]}                       # lists whose add form has start date + weeks
+   "lists": {"todo": "~/todo.md", "reminders": "~/reminders.md"},   # id -> file, in column order
+   "dated": ["reminders"]}                     # lists whose add form has start date + weeks
 """
 import argparse, json, os, socket, sys, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler

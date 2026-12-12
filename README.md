@@ -1,12 +1,14 @@
 # Desktop Todo
 
-Markdown todo lists (`~/todo.md`, `~/housekeeping.md`, `~/nalewki.md`) shown and edited in three places:
+Plain Markdown todo lists (`~/todo.md`, plus any number of others such as `~/shopping.md`) that you can view and
+edit from the command line, the KDE Plasma desktop, a browser, Home Assistant, Windows and Android. The
+files stay the source of truth: edit them by hand, with the CLI, or from any of the clients below.
 
 | Part | Path | What it is |
 |---|---|---|
 | CLI | `todo.py` | `todo add/done N/rm N/clear/json`, `-l NAME` picks `~/NAME.md` |
 | Plasma widget | `plasmoid/` | Plasma 6 applet `local.desktoptodo`, polls the file every 2 s, or a todo-web server |
-| Web page | `todo-web.py`, `web/` | PWA on the Tailscale IP only (bind it to e.g. a Tailscale IP), systemd unit `todo-web.service` |
+| Web page | `todo-web.py`, `web/` | PWA served on one address you choose (e.g. a Tailscale IP), systemd unit `todo-web.service` |
 | Home Assistant | `ha/custom_components/desktop_todo` | to-do entities synced through the web API |
 | Windows app | `windows/` | "Listy": Tauri app, one desktop window per list, through the web API |
 | Android app | `android/` | "Listy": Kotlin app + home-screen widgets (one list per widget), through the web API |
@@ -18,11 +20,15 @@ Markdown todo lists (`~/todo.md`, `~/housekeeping.md`, `~/nalewki.md`) shown and
 ## Section
 - [ ] task
 - [x] done task
-- [ ] Aronia @10.10.2026+6w    ← start date + offset (w/t = weeks, d = days)
+- [ ] Change water filter @10.10.2026+6w    ← start date + offset (w/t = weeks, d = days)
 ```
 
-Dated items are coloured: grey before the date, green for 7 days after it, yellow the next 7, red after that,
-and are displayed sorted by next-step date.
+Dated items are for things that come due some time after you start them (maintenance, follow-ups, anything
+with a waiting period). They are coloured grey before the date, green for 7 days after it, yellow the next 7 and
+red after that, and are displayed sorted by due date. Lists named in the web config's `dated` key get an add form
+with a start date and a number of weeks.
+
+The web page and the Windows and Android apps have a Polish user interface; the Plasma widget is mostly in English.
 
 ## Install
 
@@ -43,8 +49,8 @@ Web page settings live in `~/.config/desktop-todo/web.json` (all optional):
   "host": "100.64.0.10",
   "port": 8770,
   "allowed_hosts": ["myserver"],
-  "lists": {"todo": "~/todo.md", "housekeeping": "~/housekeeping.md"},
-  "dated": []
+  "lists": {"todo": "~/todo.md", "shopping": "~/shopping.md", "reminders": "~/reminders.md"},
+  "dated": ["reminders"]
 }
 ```
 

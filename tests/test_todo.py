@@ -12,12 +12,12 @@ D = datetime.date
 
 class DueInfo(unittest.TestCase):
     def test_no_date(self):
-        self.assertEqual(todo.due_info("Odkurzyć"), ("Odkurzyć", None))
+        self.assertEqual(todo.due_info("Vacuum"), ("Vacuum", None))
 
     def test_formats(self):
         for raw in ("@2026-10-10", "@10.10.2026", "@10.10.26"):
-            text, info = todo.due_info(f"Aronia {raw}", today=D(2026, 10, 1))
-            self.assertEqual(text, "Aronia")
+            text, info = todo.due_info(f"Water filter {raw}", today=D(2026, 10, 1))
+            self.assertEqual(text, "Water filter")
             self.assertEqual(info["due"], "2026-10-10")
             self.assertEqual(info["status"], "future")
 

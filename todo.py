@@ -7,7 +7,7 @@
   todo rm N            delete item N
   todo clear           remove all done items
   todo json            machine output for the desktop widget
-  todo -l NAME ...     use ~/NAME.md instead (e.g. -l housekeeping)
+  todo -l NAME ...     use ~/NAME.md instead (e.g. -l shopping)
 """
 import datetime, json, os, re, sys
 

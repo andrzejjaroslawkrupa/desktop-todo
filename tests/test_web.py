@@ -18,8 +18,8 @@ class Web(unittest.TestCase):
         cls.dir = tempfile.TemporaryDirectory()
         cfg = os.path.join(cls.dir.name, "web.json")
         with open(cfg, "w") as f:
-            json.dump({"lists": {k: os.path.join(cls.dir.name, f"{k}.md") for k in ("todo", "nalewki")},
-                       "dated": ["nalewki"], "allowed_hosts": ["myserver"]}, f)
+            json.dump({"lists": {k: os.path.join(cls.dir.name, f"{k}.md") for k in ("todo", "reminders")},
+                       "dated": ["reminders"], "allowed_hosts": ["myserver"]}, f)
         web.load_config(cfg)
         cls.srv = web.Server(("127.0.0.1", 0), web.Handler)
         cls.port = cls.srv.server_address[1]
@@ -32,7 +32,7 @@ class Web(unittest.TestCase):
 
     def setUp(self):
         web.todo.save(["# Personal", "- [ ] one"], web.LISTS["todo"])
-        web.todo.save(["# Nalewki", "- [ ] Aronia @10.10.2026+6w"], web.LISTS["nalewki"])
+        web.todo.save(["# Reminders", "- [ ] Water filter @10.10.2026+6w"], web.LISTS["reminders"])
 
     def req(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
@@ -50,7 +50,7 @@ class Web(unittest.TestCase):
         self.assertEqual(self.req("GET", "/")[0], 200)
         code, data = self.req("GET", "/api/lists")
         lists = json.loads(data)
-        self.assertEqual([lst["title"] for lst in lists], ["Personal", "Nalewki"])
+        self.assertEqual([lst["title"] for lst in lists], ["Personal", "Reminders"])
         self.assertTrue(lists[1]["dated"])
         self.assertEqual(lists[1]["items"][0]["due"], "2026-11-21")
 
