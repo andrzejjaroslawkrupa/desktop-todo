@@ -1,5 +1,6 @@
 package io.github.desktoptodo.listy.widget
 
+import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -232,10 +233,13 @@ class CoverWidget : ListWidget(cover = true)
 
 /** Both receivers draw directly (see [Render]) instead of Glance's WorkManager job. */
 abstract class DirectReceiver : GlanceAppWidgetReceiver() {
+    // no super calls on purpose: super would start Glance's WorkManager job, the thing that gets stuck
+    @SuppressLint("MissingSuperCall")
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         Render.fromReceiver(this, context, appWidgetIds)
     }
 
+    @SuppressLint("MissingSuperCall")
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
         Render.fromReceiver(this, context, intArrayOf(appWidgetId))
     }
